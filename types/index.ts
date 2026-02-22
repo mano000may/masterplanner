@@ -1,9 +1,37 @@
-import { Database } from './database.types'
+export interface Profile {
+  id: string
+  email: string
+  daily_capacity_minutes: number
+  max_hard_tasks_per_day: number
+  created_at: string
+}
 
-export type Profile = Database['public']['Tables']['profiles']['Row']
-export type Goal = Database['public']['Tables']['goals']['Row']
-export type Task = Database['public']['Tables']['tasks']['Row']
+export interface Goal {
+  id: string
+  user_id: string
+  title: string
+  description: string | null
+  target_date: string | null
+  status: 'ACTIVE' | 'COMPLETED' | 'ABANDONED'
+  created_at: string
+  updated_at: string
+}
 
-export type TaskDifficulty = Database['public']['Enums']['task_difficulty']
-export type TaskStatus = Database['public']['Enums']['task_status']
-export type GoalStatus = Database['public']['Enums']['goal_status']
+export interface Task {
+  id: string
+  goal_id: string
+  user_id: string
+  title: string
+  description: string | null
+  difficulty: 'EASY' | 'HARD'
+  estimated_minutes: number
+  scheduled_date: string | null
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+  completed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type TaskDifficulty = 'EASY' | 'HARD'
+export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'ABANDONED'

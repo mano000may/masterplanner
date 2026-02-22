@@ -2,12 +2,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useStore } from '@/lib/StoreProvider'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Input } from '@/components/ui/Input'
-import { ListChecks, Plus, Loader2 } from 'lucide-react'
+import { ListChecks, Plus, Loader2, Trash2 } from 'lucide-react'
 import { generateBreakdown } from '@/lib/breakdown'
-import { TaskDifficulty } from '@/types'
+import { classifyTask } from '@/lib/classification'
 
 interface GoalDetailActionsProps {
   goalId: string
@@ -17,37 +18,32 @@ interface GoalDetailActionsProps {
 
 export function GoalDetailActions({ goalId, goalTitle, goalDescription }: GoalDetailActionsProps) {
   const router = useRouter()
+  const { createTask, deleteGoal } = useStore()
   const [showAddTask, setShowAddTask] = useState(false)
   const [isBreakdownLoading, setIsBreakdownLoading] = useState(false)
-  const [isTaskLoading, setIsTaskLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const handleBreakdown = async () => {
+  const handleDeleteGoal = () => {
+    if (confirm('Are you sure you want to delete this goal? All associated tasks will also be deleted.')) {
+      deleteGoal(goalId)
+      router.push('/dashboard/goals')
+    }
+  }
+
+  const handleBreakdown = () => {
     setIsBreakdownLoading(true)
     setError(null)
     try {
       const breakdown = generateBreakdown(goalTitle, goalDescription)
 
-      // Create each generated task via the tasks API
       for (const task of breakdown.tasks) {
-        const res = await fetch('/api/tasks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            goal_id: goalId,
-            title: task.title,
-            estimated_minutes: task.estimated_minutes,
-            difficulty_override: task.suggested_difficulty as TaskDifficulty,
-          }),
+        createTask({
+          goal_id: goalId,
+          title: task.title,
+          estimated_minutes: task.estimated_minutes,
+          difficulty: task.suggested_difficulty,
         })
-
-        if (!res.ok) {
-          const err = await res.json()
-          throw new Error(err.details?.[0] || 'Failed to create task')
-        }
       }
-
-      router.refresh()
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -55,35 +51,27 @@ export function GoalDetailActions({ goalId, goalTitle, goalDescription }: GoalDe
     }
   }
 
-  const handleAddTask = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAddTask = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setIsTaskLoading(true)
     setError(null)
 
     const formData = new FormData(e.currentTarget)
+    const title = formData.get('title') as string
+    const estimated_minutes = parseInt(formData.get('estimated_minutes') as string, 10)
 
     try {
-      const res = await fetch('/api/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          goal_id: goalId,
-          title: formData.get('title') as string,
-          estimated_minutes: parseInt(formData.get('estimated_minutes') as string, 10),
-        }),
+      const difficulty = classifyTask({ title, estimated_minutes })
+
+      createTask({
+        goal_id: goalId,
+        title,
+        estimated_minutes,
+        difficulty,
       })
 
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.details?.[0] || 'Failed to create task')
-      }
-
       setShowAddTask(false)
-      router.refresh()
     } catch (err) {
       setError((err as Error).message)
-    } finally {
-      setIsTaskLoading(false)
     }
   }
 
@@ -96,10 +84,17 @@ export function GoalDetailActions({ goalId, goalTitle, goalDescription }: GoalDe
         </div>
       )}
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant="destructive"
+          className="gap-2 rounded-full"
+          onClick={handleDeleteGoal}
+        >
+          <Trash2 className="h-4 w-4" /> Delete
+        </Button>
         <Button
           variant="outline"
-          className="gap-2"
+          className="gap-2 rounded-full"
           onClick={handleBreakdown}
           disabled={isBreakdownLoading}
         >
@@ -110,21 +105,21 @@ export function GoalDetailActions({ goalId, goalTitle, goalDescription }: GoalDe
           )}
           {isBreakdownLoading ? 'Generating...' : 'Auto Breakdown'}
         </Button>
-        <Button onClick={() => setShowAddTask(true)} className="gap-2">
+        <Button onClick={() => setShowAddTask(true)} className="gap-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20">
           <Plus className="h-4 w-4" /> Add Task
         </Button>
       </div>
 
       <Modal isOpen={showAddTask} onClose={() => setShowAddTask(false)} title="Add Task">
-        <form onSubmit={handleAddTask} className="space-y-4">
+        <form onSubmit={handleAddTask} className="space-y-6">
           <div className="space-y-2">
-            <label htmlFor="task-title" className="text-sm font-medium text-gray-700">
+            <label htmlFor="task-title" className="text-sm font-bold text-gray-700 dark:text-gray-300">
               Task Title
             </label>
             <Input id="task-title" name="title" required placeholder="e.g., Set up database" />
           </div>
           <div className="space-y-2">
-            <label htmlFor="task-minutes" className="text-sm font-medium text-gray-700">
+            <label htmlFor="task-minutes" className="text-sm font-bold text-gray-700 dark:text-gray-300">
               Estimated Minutes
             </label>
             <Input
@@ -137,12 +132,12 @@ export function GoalDetailActions({ goalId, goalTitle, goalDescription }: GoalDe
               defaultValue={30}
             />
           </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={() => setShowAddTask(false)}>
+          <div className="flex justify-end gap-3 pt-4">
+            <Button type="button" variant="outline" onClick={() => setShowAddTask(false)} className="rounded-full px-6">
               Cancel
             </Button>
-            <Button type="submit" disabled={isTaskLoading}>
-              {isTaskLoading ? 'Adding...' : 'Add Task'}
+            <Button type="submit" className="rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 px-8">
+              Add Task
             </Button>
           </div>
         </form>

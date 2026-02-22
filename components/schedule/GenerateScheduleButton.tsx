@@ -1,39 +1,48 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useStore } from '@/lib/StoreProvider'
 import { Button } from '@/components/ui/Button'
 import { RefreshCw, Loader2 } from 'lucide-react'
 import { format, addDays } from 'date-fns'
+import { generateSchedule } from '@/lib/scheduler'
 
 export function GenerateScheduleButton() {
-  const router = useRouter()
+  const { tasks, profile, bulkUpdateTaskSchedule } = useStore()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const handleGenerate = async () => {
+  const handleGenerate = () => {
     setIsLoading(true)
     setError(null)
 
-    const today = format(new Date(), 'yyyy-MM-dd')
-    const endDate = format(addDays(new Date(), 7), 'yyyy-MM-dd')
-
     try {
-      const res = await fetch('/api/schedule/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          start_date: today,
-          end_date: endDate,
-        }),
-      })
+      const pendingUnscheduled = tasks.filter((t) => t.status === 'PENDING' && !t.scheduled_date)
 
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.details?.[0] || 'Failed to generate schedule')
+      if (pendingUnscheduled.length === 0) {
+        setError('No pending unscheduled tasks to schedule. Create tasks on your goals first.')
+        return
       }
 
-      router.refresh()
+      const startDate = new Date()
+      const endDate = addDays(new Date(), 7)
+
+      const result = generateSchedule(pendingUnscheduled, profile, startDate, endDate)
+
+      const updates: { id: string; scheduled_date: string }[] = []
+      for (const [date, stats] of Object.entries(result.scheduledTasks)) {
+        for (const task of stats.tasks) {
+          updates.push({ id: task.id, scheduled_date: date })
+        }
+      }
+
+      if (updates.length > 0) {
+        bulkUpdateTaskSchedule(updates)
+      }
+
+      if (result.unschedulable.length > 0) {
+        setError(`${result.unschedulable.length} task(s) could not be scheduled (not enough capacity).`)
+      }
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -44,17 +53,17 @@ export function GenerateScheduleButton() {
   return (
     <div>
       {error && (
-        <div className="mb-2 rounded-md bg-red-50 p-2 text-sm text-red-700">
+        <div className="mb-2 rounded-md bg-amber-50 dark:bg-amber-900/30 p-2 text-sm text-amber-700 dark:text-amber-400">
           {error}
         </div>
       )}
-      <Button onClick={handleGenerate} disabled={isLoading} className="gap-2">
+      <Button onClick={handleGenerate} disabled={isLoading} className="gap-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 px-6">
         {isLoading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className="h-5 w-5 animate-spin" />
         ) : (
-          <RefreshCw className="h-4 w-4" />
+          <RefreshCw className="h-5 w-5" />
         )}
-        {isLoading ? 'Generating...' : 'Generate Schedule'}
+        {isLoading ? 'Generating...' : 'Auto-Schedule'}
       </Button>
     </div>
   )

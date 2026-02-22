@@ -1,53 +1,39 @@
-import { createClient } from '@/lib/supabase/server'
+'use client'
+
+import { useStore } from '@/lib/StoreProvider'
 import { VelocityMetrics } from '@/components/analytics/VelocityMetrics'
 import { ProgressChart } from '@/components/analytics/ProgressChart'
 import { getWeeklyVelocity, calculateCompletionRate, calculateBurnoutRisk } from '@/lib/analytics'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 
-export default async function AnalyticsPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+export default function AnalyticsPage() {
+  const { profile, tasks } = useStore()
 
-  if (!user) return null
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()
-
-  const { data: tasks } = await supabase
-    .from('tasks')
-    .select('*')
-    .eq('user_id', user.id)
-
-  const allTasks = tasks || []
-  const velocityData = getWeeklyVelocity(allTasks, user.id)
-  const completionRate = calculateCompletionRate(allTasks)
-  const burnoutRisk = calculateBurnoutRisk(allTasks, profile?.max_hard_tasks_per_day || 2)
-  
+  const velocityData = getWeeklyVelocity(tasks, 'local-user')
+  const completionRate = calculateCompletionRate(tasks)
+  const burnoutRisk = calculateBurnoutRisk(tasks, profile.max_hard_tasks_per_day)
   const averageVelocity = velocityData.reduce((acc, curr) => acc + curr.minutes, 0) / 7
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Analytics</h1>
-        <p className="text-sm text-gray-500">Track your progress and velocity.</p>
+      <div className="mb-8">
+        <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">Analytics</h1>
+        <p className="mt-2 text-lg text-gray-600 dark:text-gray-400">Track your progress, velocity, and burnout risk.</p>
       </div>
 
-      <VelocityMetrics 
+      <VelocityMetrics
         completionRate={completionRate}
         burnoutRisk={burnoutRisk}
         averageVelocity={averageVelocity}
       />
 
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Card className="col-span-2">
+      <div className="grid gap-8 lg:grid-cols-2 mt-8">
+        <Card className="col-span-2 rounded-3xl border-gray-200/50 dark:border-gray-800/50 bg-white/50 dark:bg-gray-900/50 backdrop-blur-xl shadow-sm">
           <CardHeader>
-            <CardTitle>Weekly Velocity</CardTitle>
+            <CardTitle className="text-xl font-bold">Weekly Velocity</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-[300px] w-full">
+            <div className="h-[350px] w-full">
               <ProgressChart data={velocityData} />
             </div>
           </CardContent>
